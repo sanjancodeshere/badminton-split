@@ -25,10 +25,8 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 .owe{font-size:13px;color:var(--mu);margin-top:2px}.owe b{color:var(--ac);font-size:18px}
 .bd{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mu);margin:6px 0}.cr{display:grid;grid-template-columns:58px 1fr 1fr 28px;gap:6px;align-items:center;margin-top:6px;font-size:14px}.tot{font-size:14px;color:var(--mu)}.tot b{color:var(--tx)}a.btn{display:inline-block;font-size:15px;padding:10px 14px;border-radius:10px;background:var(--ac);color:#fff;font-weight:600;text-decoration:none}a.btn.g{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}.chip{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--bd)}.pl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--bd);font-size:14px}.pl:first-child{border:0}.warn{color:#c0392b}
 </style></head><body>
-<div id="pubv" style="display:none"></div>
 <div id="org">
 <h1>🏸 Badminton Split</h1>
-<div id="auth" class="card"></div>
 <div class="card"><div class="grid">
 <div><label>Game start</label><input type="time" id="gs" value="07:30"></div>
 <div><label>Game end</label><input type="time" id="ge" value="09:00"></div>
@@ -44,28 +42,15 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 <div class="card"><label>Community members (not charged; they count only if you tick Paid) - one name per line</label><textarea id="exn" style="min-height:64px" placeholder="Exactly as the name appears in the list"></textarea></div>
 <div id="list" class="card" style="display:none"></div>
 <div id="res" class="card" style="display:none"></div>
-<div id="pb" class="card"><label>Publish for payment collection</label>
-<div class="grid"><div style="grid-column:1/-1"><label>Title</label><input type="text" id="ttl" placeholder="Badminton - Sat morning"></div>
-<div><label>Date</label><input type="date" id="sdt"></div><div><label>Payee name</label><input type="text" id="pyn"></div>
-<div style="grid-column:1/-1"><label>UPI ID (for the Pay button)</label><input type="text" id="upiid" placeholder="name@okaxis" autocapitalize="none"></div></div>
-<div class="row"><button id="pub1">Create Collection / Publish</button></div><div class="owe" id="pmsg"></div></div>
 <div id="gs2" class="card"><label>Google Sheet sync (updates “Total Collection” for the game date)</label>
 <label style="margin-top:6px">Apps Script web app URL</label><input type="text" id="gsu" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="none" autocorrect="off">
 <label style="margin-top:8px">Secret (same as in the script)</label><input type="password" id="gss" autocapitalize="none" autocomplete="off">
 <label style="margin-top:8px">Game date (row to update)</label><input type="date" id="gsd">
 <label class="bd" style="font-size:14px;color:var(--tx);margin-top:10px"><input type="checkbox" id="gsa"> Update the sheet automatically when I tick Paid</label>
 <div class="row"><button id="gsn">Sync now</button></div><div class="owe" id="gsm"></div></div>
-<div id="dash" class="card" style="display:none"></div>
-<div id="mine" class="card" style="display:none"></div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-const SB_URL='https://tqofupsimvhozxhikyai.supabase.co',SB_KEY='sb_publishable_ugdM5Zj19w3R_JW8EgFd_g_vvhVl0sm';
-const SB=window.supabase?window.supabase.createClient(SB_URL,SB_KEY):null;
-const TOKEN=new URLSearchParams(location.search).get('c');
-const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-let CID=null,TK=null,CST='open',PAY=[],USER=null,LASTPAY='';
 let EXL=new Set();const nk=n=>String(n).trim().toLowerCase().replace(/\s+/g,' ');
 const isEx=n=>EXL.has(nk(n));const exRead=()=>{EXL=new Set($('exn').value.split('\n').map(nk).filter(Boolean))};
 try{$('exn').value=localStorage.getItem('bsex')||''}catch(e){}exRead();
@@ -85,13 +70,13 @@ function build(){
  <div class="sl"><span>Out</span><input type="range" min="${lo}" max="${hi}" step="5" value="${p.e}" data-i="${i}" data-k="e"><b id="e${i}"></b></div>
  <div class="owe" id="o${i}"></div></div>`).join('');
  L.querySelectorAll('input[type=range]').forEach(r=>r.oninput=()=>{const p=P[r.dataset.i];p[r.dataset.k]=+r.value;if(p.e<=p.s){if(r.dataset.k=='s')p.e=p.s+5;else p.s=p.e-5;build();return}calc()});
- L.querySelectorAll('[data-pd]').forEach(x=>x.onchange=()=>setPaid(+x.dataset.pd,x.checked));
+ L.querySelectorAll('[data-pd]').forEach(x=>x.onchange=()=>{P[x.dataset.pd].pd=x.checked;calc();shAuto()});
  L.querySelectorAll('[data-d2]').forEach(x=>x.onchange=()=>{P[x.dataset.d2].d=x.checked;calc()});
  L.querySelectorAll('select').forEach(s=>s.onchange=()=>{P[s.dataset.c].c=+s.value;calc()});
- L.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const p=P[+b.dataset.r];if(p.uid&&PAY.some(x=>x.player_id==p.uid&&x.status!='rejected')){alert('This player has a payment record. Reject it first.');return}P.splice(+b.dataset.r,1);build()});
+ L.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{P.splice(+b.dataset.r,1);build()});
  calc();
 }
-function save(){if(TOKEN)return;try{localStorage.setItem('bs1',JSON.stringify({P,C,pg,pe,f:{gs:$('gs').value,ge:$('ge').value,rate:$('rate').value,shut:$('shut').value,sm:$('sm').value,upi:$('upi').value,ttl:$('ttl').value,sdt:$('sdt').value,pyn:$('pyn').value,upiid:$('upiid').value},cid:CID,tk:TK}))}catch(e){}}
+function save(){try{localStorage.setItem('bs1',JSON.stringify({P,C,pg,pe,f:{gs:$('gs').value,ge:$('ge').value,rate:$('rate').value,shut:$('shut').value,sm:$('sm').value,upi:$('upi').value}}))}catch(e){}}
 function calc(){save();
  const R=$('res');R.style.display=P.length?'block':'none';if(!P.length)return;
  const rate=+$('rate').value||0,shIn=+$('shut').value||0,sh=$('sm').value=='t'?Math.ceil(shIn/(P.length||1)):shIn;
@@ -110,7 +95,7 @@ function calc(){save();
  $('full').onclick=()=>{P.forEach(p=>{p.s=gs();p.e=ge()});build()};
 }
 $('add').onclick=()=>{$('names').value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(n=>{if(!P.some(p=>p.n.toLowerCase()==n.toLowerCase()))P.push({n,s:gs(),e:ge(),c:0,d:false,pd:false})});$('names').value='';build()};
-$('clr').onclick=()=>{if(CID&&!confirm('Start a new game? The published collection stays online.'))return;P=[];CID=null;TK=null;PAY=[];build();renderDash()};
+$('clr').onclick=()=>{if(P.length&&!confirm('Clear all players?'))return;P=[];build()};
 ['gs','ge'].forEach(id=>$(id).onchange=()=>{C.forEach(k=>{if(k.s==pg)k.s=gs();if(k.e==pe)k.e=ge();if(k.e<=k.s)k.e=k.s+60});pg=gs();pe=ge();rc();P.forEach(p=>{p.s=Math.max(p.s,gs()-30);p.e=Math.max(p.e,p.s+5)});build()});
 function ex(c,sh,rate,court,mins){
  const g={};
@@ -122,95 +107,10 @@ function ex(c,sh,rate,court,mins){
 function rc(){const L=$('cl');L.innerHTML=C.map((k,i)=>`<div class="cr"><span>Court ${i+1}</span><input type="time" data-i="${i}" data-k="s" value="${hm(k.s)}"><input type="time" data-i="${i}" data-k="e" value="${hm(k.e)}">${C.length>1?`<button class="x" data-d="${i}">×</button>`:'<span></span>'}</div>`).join('');
  L.querySelectorAll('input').forEach(x=>x.onchange=()=>{const k=C[x.dataset.i];k[x.dataset.k]=tm(x.value||'00:00');if(k.e<=k.s)k.e=k.s+60;rc();build()});
  L.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const d=+b.dataset.d;C.splice(d,1);P.forEach(p=>{if(p.c==d+1)p.c=0;else if(p.c>d+1)p.c--});rc();build()})}
-$('ac').onclick=()=>{C.push({s:gs(),e:ge()});rc();build()};try{const d=JSON.parse(localStorage.getItem('bs1')||'null');if(d){P=d.P||[];C=d.C||C;pg=d.pg;pe=d.pe;CID=d.cid||null;TK=d.tk||null;if(d.f&&!d.f.sm)delete d.f.shut;Object.entries(d.f||{}).forEach(([k,v])=>{if($(k)&&v!=null)$(k).value=v})}}catch(e){}rc();build();
-['rate','shut','upi','sm','ttl','sdt','pyn','upiid'].forEach(id=>$(id).oninput=calc);
+$('ac').onclick=()=>{C.push({s:gs(),e:ge()});rc();build()};try{const d=JSON.parse(localStorage.getItem('bs1')||'null');if(d){P=d.P||[];C=d.C||C;pg=d.pg;pe=d.pe;if(d.f&&!d.f.sm)delete d.f.shut;Object.entries(d.f||{}).forEach(([k,v])=>{if($(k)&&v!=null)$(k).value=v})}}catch(e){}rc();build();
+['rate','shut','upi','sm'].forEach(id=>$(id).oninput=calc);
 
-const link=()=>location.origin+location.pathname+'?c='+TK;
 const msg=(id,t,bad)=>{const e=$(id);if(e){e.textContent=t;e.className='owe'+(bad?' warn':'')}};
-const cp=async(t,b)=>{let ok=false;
- try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
- if(!ok){try{const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px';document.body.appendChild(a);a.focus();a.select();a.setSelectionRange(0,t.length);ok=document.execCommand('copy');a.remove()}catch(e){}}
- if(b)b.textContent=ok?'Copied ✓':'Copy failed - copy it manually';
- return ok};
-function renderAuth(){const A=$('auth');
- if(!SB){A.innerHTML='<div class="owe warn">Cloud features unavailable (offline). The calculator still works.</div>';return}
- if(USER){A.innerHTML=`<div class="ph"><span style="font-size:14px">Organizer: ${esc(USER.email)}</span><button class="g" id="so">Sign out</button></div>`;$('so').onclick=()=>SB.auth.signOut()}
- else{A.innerHTML=`<label>Organizer login (needed to publish)</label><div class="grid"><input type="email" id="em" placeholder="email" autocomplete="username" autocapitalize="none"><input type="password" id="pw" placeholder="password" autocomplete="current-password"></div><div class="row"><button id="si">Sign in</button></div><div class="owe" id="amsg"></div>`;
-  $('si').onclick=async()=>{const {error}=await SB.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});if(error)msg('amsg',error.message,1)}}}
-async function loadPay(force){if(!SB||!USER||!CID)return;
- if(force){const {data:c}=await SB.from('collections').select('status').eq('id',CID).single();if(c)CST=c.status}
- const {data,error}=await SB.from('payments').select('*, players!inner(collection_id)').eq('players.collection_id',CID);if(error)return;
- const j=JSON.stringify(data);if(j===LASTPAY&&!force)return;LASTPAY=j;PAY=data||[];
- P.forEach(p=>{p.pd=!!p.uid&&PAY.some(x=>x.player_id==p.uid&&x.status=='verified')});build();renderDash()}
-async function setPaid(i,v){const p=P[i];if(!SB||!USER||!CID||!p.uid){p.pd=v;calc();shAuto();return}
- if(v&&p.amt<=0){alert('This player has no amount due.');p.pd=false;calc();return}
- const ex=PAY.find(x=>x.player_id==p.uid&&(x.status=='pending'||x.status=='verified'));let r;const now=new Date().toISOString();
- if(v)r=ex?await SB.from('payments').update({status:'verified',verified_at:now}).eq('id',ex.id):await SB.from('payments').insert({player_id:p.uid,amount:p.amt,method:'upi',status:'verified',source:'organizer',verified_at:now});
- else if(ex)r=await SB.from('payments').update({status:'rejected'}).eq('id',ex.id);
- if(r&&r.error)alert(r.error.message);await loadPay(true);shAuto()}
-async function review(id,ok){const r=await SB.from('payments').update({status:ok?'verified':'rejected',verified_at:ok?new Date().toISOString():null}).eq('id',id);if(r.error)alert(r.error.message);await loadPay(true);shAuto()}
-function renderDash(){const D=$('dash');if(!CID||!USER||!TK){D.style.display='none';return}D.style.display='block';
- const st=p=>{const x=PAY.filter(y=>y.player_id==p.uid);return x.some(y=>y.status=='verified')?'paid':x.some(y=>y.status=='pending')?'submitted':'unpaid'};
- let exp=0,col=0,np=0;P.forEach(p=>{exp+=p.amt||0;if(st(p)=='paid'){col+=p.amt||0;np++}});
- D.innerHTML=`<label>Payment tracker${CST=='closed'?' · CLOSED':''}</label><div class="tot">Players <b>${P.length}</b> · Expected <b>₹${exp}</b><br>Collected <b>₹${col}</b> · Pending <b>₹${exp-col}</b><br>Paid <b>${np}</b> · Pending <b>${P.length-np}</b></div><div class="owe" style="word-break:break-all">${esc(link())}</div><div class="row"><button id="cplink">Copy link</button><button class="g" id="cr">Copy pending reminder</button><button class="g" id="rf">Refresh</button><button class="g" id="cs">${CST=='closed'?'Reopen':'Close'}</button></div>`+
- P.map(p=>{const pe=PAY.find(y=>y.player_id==p.uid&&y.status=='pending'),s=st(p);return `<div class="pl"><span>${esc(p.n)} · ₹${p.amt||0}</span><span>${s=='paid'?'<span class="chip">✅ Paid</span>':s=='submitted'?`<span class="chip">⏳ ${esc(pe.transaction_reference||'')}</span> <button data-v="${pe.id}">Verify</button> <button class="g" data-j="${pe.id}">Reject</button>`:'<span class="chip">Unpaid</span>'}</span></div>`}).join('');
- $('cplink').onclick=e=>cp(link(),e.target);$('rf').onclick=()=>loadPay(true);
- $('cr').onclick=e=>{const u=P.filter(p=>st(p)=='unpaid');cp((u.length?`Pending payments - ${$('ttl').value||'Badminton'}\n${u.map(p=>`${p.n}: ₹${p.amt}`).join('\n')}\nPay here: ${link()}`:'All paid ✅'),e.target)};
- $('cs').onclick=async()=>{const n=CST=='closed'?'open':'closed';const r=await SB.from('collections').update({status:n}).eq('id',CID);if(r.error)alert(r.error.message);else{CST=n;renderDash()}};
- D.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>review(b.dataset.v,true));D.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>review(b.dataset.j,false))}
-async function renderMine(){const M=$('mine');if(!USER){M.style.display='none';return}
- const {data}=await SB.from('collections').select('id,title,game_date,status').order('created_at',{ascending:false}).limit(20);
- M.style.display='block';M.innerHTML='<label>My collections</label>'+((data||[]).map(c=>`<div class="pl"><span>${esc(c.title)}<br><span class="owe">${esc(c.game_date||'')} · ${esc(c.status)}</span></span><span><button class="g" data-o="${c.id}">Open</button> <button class="g" data-x="${c.id}">🗑</button></span></div>`).join('')||'<div class="owe">None yet</div>');
- M.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>openCol(b.dataset.o));
- M.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this collection and all its payment records?'))return;const {error}=await SB.from('collections').delete().eq('id',b.dataset.x);if(error)return alert(error.message);if(b.dataset.x==CID){CID=null;TK=null;PAY=[];P.forEach(p=>{delete p.uid;p.pd=false});build()}renderMine();renderDash()})}
-async function openCol(id){const {data:c,error}=await SB.from('collections').select('*').eq('id',id).single();if(error)return alert(error.message);
- const {data:pl}=await SB.from('players').select('*').eq('collection_id',id).order('sort');
- CID=c.id;TK=c.public_token;CST=c.status;const st=c.settings||{};C=st.C||C;pg=st.pg;pe=st.pe;Object.entries(st.f||{}).forEach(([k,v])=>{if($(k)&&v!=null)$(k).value=v});
- $('ttl').value=c.title||'';$('sdt').value=c.game_date||'';$('pyn').value=c.payee_name||'';$('upiid').value=c.upi_id||'';
- P=(pl||[]).map(r=>{const m=r.meta||{};return {uid:r.id,n:r.name,amt:r.amount_due,s:m.s!=null?m.s:gs(),e:m.e!=null?m.e:ge(),c:m.c||0,d:false,pd:false}});
- rc();await loadPay(true);window.scrollTo(0,0)}
-async function publish(){
- if(!SB||!USER)return msg('pmsg','Sign in first.',1);if(!P.length)return msg('pmsg','Add players first.',1);
- calc();const upiid=$('upiid').value.trim();
- if(!/^[\w.\-]{2,}@[A-Za-z]{2,}$/.test(upiid))return msg('pmsg','Enter a valid UPI ID like name@okaxis',1);
- const date=$('sdt').value||new Date().toISOString().slice(0,10),title=$('ttl').value.trim()||'Badminton '+date;
- const row={owner_id:USER.id,title,game_date:date,start_time:$('gs').value||null,end_time:$('ge').value||null,upi_id:upiid,payee_name:$('pyn').value.trim()||null,settings:{C,pg,pe,f:{gs:$('gs').value,ge:$('ge').value,rate:$('rate').value,shut:$('shut').value,sm:$('sm').value}}};
- $('pub1').disabled=true;msg('pmsg','Publishing…');
- try{
-  const r=CID?await SB.from('collections').update(row).eq('id',CID).select().single():await SB.from('collections').insert({...row,public_token:crypto.randomUUID(),status:'open'}).select().single();
-  if(r.error)throw r.error;CID=r.data.id;TK=r.data.public_token;CST=r.data.status;
-  const {data:activePayments,error:activeErr}=await SB.from('payments').select('player_id,amount,status,players!inner(collection_id)').eq('players.collection_id',CID).in('status',['pending','verified']);
-  if(activeErr)throw activeErr;
-  for(const p of P){if(!p.uid)continue;const active=(activePayments||[]).find(x=>x.player_id===p.uid);if(active&&Number(active.amount)!==Number(p.amt))throw new Error(`Cannot change ${p.n}'s amount while a payment is pending or verified. Reject the pending payment or keep the original amount.`)}
-  const mk=p=>({collection_id:CID,name:p.n,amount_due:p.amt,sort:P.indexOf(p),meta:{s:p.s,e:p.e,c:p.c||0}});
-  const old=P.filter(p=>p.uid),nw=P.filter(p=>!p.uid);
-  if(old.length){const u=await SB.from('players').upsert(old.map(p=>({id:p.uid,...mk(p)})));if(u.error)throw u.error}
-  if(nw.length){const n=await SB.from('players').insert(nw.map(p=>({...mk(p),payment_status:'pending'}))).select('id,name');if(n.error)throw n.error;nw.forEach(p=>{const m=n.data.find(x=>x.name==p.n);if(m)p.uid=m.id})}
-  const keep=P.map(p=>p.uid),{data:ex}=await SB.from('players').select('id').eq('collection_id',CID),gone=(ex||[]).map(x=>x.id).filter(i=>!keep.includes(i));
-  if(gone.length){const d=await SB.from('players').delete().in('id',gone);if(d.error)throw d.error}
-  save();msg('pmsg','Published ✓ Share: '+link());await loadPay(true);renderMine()
- }catch(e){msg('pmsg',e.message||'Failed',1)}finally{$('pub1').disabled=false}}
-$('pub1').onclick=publish;
-async function pubInit(){
- $('org').style.display='none';const V=$('pubv');V.style.display='block';
- let D=null,me=null,LAST='',key='bsme_'+TOKEN;try{me=localStorage.getItem(key)}catch(e){}
- const draw=()=>{
-  if(!D){V.innerHTML='<h1>🏸</h1><div class="card">This link is not valid.</div>';return}
-  const u=$('utr')?$('utr').value:'',mp=D.players.find(p=>p.id==me),open=D.status=='open';
-  const q=(a,b)=>`${a}${b}?pa=${encodeURIComponent(D.upi_id)}&pn=${encodeURIComponent(D.payee||'Organizer')}&am=${mp?mp.amount:0}.00&cu=INR&tn=${encodeURIComponent((D.title||'Badminton').slice(0,40)+' - '+(mp?mp.name:''))}`;
-  let h=`<h1>🏸 ${esc(D.title)}</h1><div class="owe">${esc(D.date||'')}${open?'':' · Collection closed'}</div><div class="card"><label>Select your name</label><select id="who"><option value="">- choose -</option>${D.players.map(p=>`<option value="${p.id}" ${p.id==me?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
-  if(mp){h+=`<div style="font-size:30px;font-weight:700;color:var(--ac);margin:10px 0">₹${mp.amount}</div>`;
-   if(mp.status=='paid')h+='<div>✅ Paid. Thank you!</div>';
-   else if(open && mp.amount>0){h+=`<div class="row"><a class="btn" href="${esc(q('upi://','pay'))}">Pay via UPI</a><a class="btn g" href="${esc(q('tez://','upi/pay'))}">GPay</a><a class="btn g" href="${esc(q('phonepe://','pay'))}">PhonePe</a><a class="btn g" href="${esc(q('paytmmp://','pay'))}">Paytm</a></div>`+
-    (mp.status=='submitted'?'<div class="owe">⏳ Submitted. Waiting for the organizer to verify.</div>':`<label style="margin-top:12px">After paying, enter the UTR / transaction ID</label><input type="text" id="utr" placeholder="12-digit UTR" autocapitalize="characters"><div class="row"><button id="sub">I’ve paid - submit</button></div>`)+'<div id="m" class="owe"></div>'}else if(open){h+='<div class="owe">No payment due for this player.</div>'}}
-  h+=`</div><div class="card"><label>Everyone</label>${D.players.map(p=>`<div class="pl"><span>${esc(p.name)}</span><span><b>₹${p.amount}</b> <span class="chip">${p.status=='paid'?'✅ Paid':p.status=='submitted'?'⏳ Verifying':'Pending'}</span></span></div>`).join('')}</div>`;
-  V.innerHTML=h;if(u&&$('utr'))$('utr').value=u;
-  $('who').onchange=()=>{me=$('who').value||null;try{localStorage.setItem(key,me||'')}catch(e){}draw()};
-  if($('sub'))$('sub').onclick=async()=>{const {data,error}=await SB.rpc('submit_payment',{p_token:TOKEN,p_player:me,p_utr:$('utr').value});
-   const em={bad_utr:'That does not look like a valid UTR (8-22 letters/digits).',duplicate:'That UTR or a pending payment already exists.',closed_or_invalid:'This collection is closed.',invalid_player:'Player not found.',no_amount_due:'No payment is due for this player.'};
-   if(error||!data||!data.ok)msg('m',error?'Something went wrong.':(em[data.error]||'Failed.'),1);else{LAST='';await load()}}};
- const load=async()=>{const {data,error}=await SB.rpc('get_public_collection',{p_token:TOKEN});const j=JSON.stringify(error?null:data);if(j!==LAST){LAST=j;D=error?null:data;draw()}};
- await load();setInterval(()=>{if(!document.hidden)load()},15000)}
 const SHC=(()=>{try{return JSON.parse(localStorage.getItem('bsheet')||'{}')}catch(e){return {}}})();
 $('gsu').value=SHC.u||'';$('gss').value=SHC.s||'';$('gsd').value=SHC.d||new Date().toLocaleDateString('en-CA');$('gsa').checked=!!SHC.a;
 const shSave=()=>{try{localStorage.setItem('bsheet',JSON.stringify({u:$('gsu').value.trim(),s:$('gss').value,d:$('gsd').value,a:$('gsa').checked}))}catch(e){}};
@@ -230,5 +130,4 @@ function shSync(manual){clearTimeout(shT);
   }catch(e){msg('gsm','Sent, but I could not read the reply. Check the sheet.',1)}
  },manual?0:700)}
 $('gsn').onclick=()=>shSync(true);
-if(TOKEN)pubInit();else{renderAuth();renderDash();if(SB){SB.auth.onAuthStateChange((_e,ss)=>{USER=ss?ss.user:null;setTimeout(()=>{renderAuth();renderMine();if(CID)loadPay(true);else renderDash()},0)});setInterval(()=>{if(USER&&CID&&!document.hidden)loadPay()},20000)}}
 </script></body></html>
