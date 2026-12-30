@@ -30,6 +30,7 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 <h1>🏸 Badminton Split</h1>
 <div id="auth" class="card"></div>
 <div class="card"><div class="grid">
+<div style="grid-column:1/-1"><label>Game date (pick once: used for the saved record, its title and the sheet row)</label><input type="date" id="sdt"></div>
 <div><label>Game start</label><input type="time" id="gs" value="07:30"></div>
 <div><label>Game end</label><input type="time" id="ge" value="09:00"></div>
 <div><label>Court ₹ / hour</label><input type="number" id="rate" value="300" inputmode="decimal"></div>
@@ -45,16 +46,14 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 <div id="list" class="card" style="display:none"></div>
 <div id="res" class="card" style="display:none"></div>
 <div id="pb" class="card"><label>Publish for payment collection</label>
-<div class="grid"><div style="grid-column:1/-1"><label>Title</label><input type="text" id="ttl" placeholder="Badminton - Sat morning"></div>
-<div><label>Date</label><input type="date" id="sdt"></div><div><label>Payee name</label><input type="text" id="pyn"></div>
+<div class="grid"><div style="grid-column:1/-1"><label>Payee name</label><input type="text" id="pyn"></div>
 <div style="grid-column:1/-1"><label>UPI ID (for the Pay button)</label><input type="text" id="upiid" placeholder="name@okaxis" autocapitalize="none"></div></div>
 <div class="row"><button id="pub1">Create Collection / Publish</button></div><div class="owe" id="pmsg"></div></div>
 <div id="gs2" class="card"><label>Google Sheet sync (updates “Total Collection” for the game date)</label>
 <label style="margin-top:6px">Apps Script web app URL</label><input type="text" id="gsu" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="none" autocorrect="off">
 <label style="margin-top:8px">Secret (same as in the script)</label><input type="text" id="gss" name="bs-sheet-key" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" style="-webkit-text-security:disc">
-<label style="margin-top:8px">Game date (row to update)</label><input type="date" id="gsd">
 <label class="bd" style="font-size:14px;color:var(--tx);margin-top:10px"><input type="checkbox" id="gsa"> Update the sheet automatically when I tick Paid</label>
-<div class="row"><button id="gsn">Sync now</button></div><div class="owe" id="gsm"></div></div>
+<div class="row"><button id="gsn">Sync now</button><button class="g" id="gst">Test connection</button></div><div class="owe" id="gsm"></div></div>
 <div id="dash" class="card" style="display:none"></div>
 <div id="mine" class="card" style="display:none"></div>
 </div>
@@ -91,7 +90,7 @@ function build(){
  L.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const p=P[+b.dataset.r];if(p.uid&&PAY.some(x=>x.player_id==p.uid&&x.status!='rejected')){alert('This player has a payment record. Reject it first.');return}P.splice(+b.dataset.r,1);build()});
  calc();
 }
-function save(){if(TOKEN)return;try{localStorage.setItem('bs1',JSON.stringify({P,C,pg,pe,f:{gs:$('gs').value,ge:$('ge').value,rate:$('rate').value,shut:$('shut').value,sm:$('sm').value,upi:$('upi').value,ttl:$('ttl').value,sdt:$('sdt').value,pyn:$('pyn').value,upiid:$('upiid').value},cid:CID,tk:TK}))}catch(e){}}
+function save(){if(TOKEN)return;try{localStorage.setItem('bs1',JSON.stringify({P,C,pg,pe,f:{gs:$('gs').value,ge:$('ge').value,rate:$('rate').value,shut:$('shut').value,sm:$('sm').value,upi:$('upi').value,sdt:$('sdt').value,pyn:$('pyn').value,upiid:$('upiid').value},cid:CID,tk:TK}))}catch(e){}}
 function calc(){save();
  const R=$('res');R.style.display=P.length?'block':'none';if(!P.length)return;
  const rate=+$('rate').value||0,shIn=+$('shut').value||0,sh=$('sm').value=='t'?Math.ceil(shIn/(P.length||1)):shIn;
@@ -110,7 +109,7 @@ function calc(){save();
  $('full').onclick=()=>{P.forEach(p=>{p.s=gs();p.e=ge()});build()};
 }
 $('add').onclick=()=>{$('names').value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(n=>{if(!P.some(p=>p.n.toLowerCase()==n.toLowerCase()))P.push({n,s:gs(),e:ge(),c:0,d:false,pd:false})});$('names').value='';build()};
-$('clr').onclick=()=>{if(CID&&!confirm('Start a new game? The published collection stays online.'))return;$('gsd').value=today();P=[];CID=null;TK=null;PAY=[];build();renderDash()};
+$('clr').onclick=()=>{if(CID&&!confirm('Start a new game? The published collection stays online.'))return;$('sdt').value=today();P=[];CID=null;TK=null;PAY=[];build();renderDash()};
 ['gs','ge'].forEach(id=>$(id).onchange=()=>{C.forEach(k=>{if(k.s==pg)k.s=gs();if(k.e==pe)k.e=ge();if(k.e<=k.s)k.e=k.s+60});pg=gs();pe=ge();rc();P.forEach(p=>{p.s=Math.max(p.s,gs()-30);p.e=Math.max(p.e,p.s+5)});build()});
 function ex(c,sh,rate,court,mins){
  const g={};
@@ -123,7 +122,7 @@ function rc(){const L=$('cl');L.innerHTML=C.map((k,i)=>`<div class="cr"><span>Co
  L.querySelectorAll('input').forEach(x=>x.onchange=()=>{const k=C[x.dataset.i];k[x.dataset.k]=tm(x.value||'00:00');if(k.e<=k.s)k.e=k.s+60;rc();build()});
  L.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const d=+b.dataset.d;C.splice(d,1);P.forEach(p=>{if(p.c==d+1)p.c=0;else if(p.c>d+1)p.c--});rc();build()})}
 $('ac').onclick=()=>{C.push({s:gs(),e:ge()});rc();build()};try{const d=JSON.parse(localStorage.getItem('bs1')||'null');if(d){P=d.P||[];C=d.C||C;pg=d.pg;pe=d.pe;CID=d.cid||null;TK=d.tk||null;if(d.f&&!d.f.sm)delete d.f.shut;Object.entries(d.f||{}).forEach(([k,v])=>{if($(k)&&v!=null)$(k).value=v})}}catch(e){}rc();build();
-['rate','shut','upi','sm','ttl','sdt','pyn','upiid'].forEach(id=>$(id).oninput=calc);
+['rate','shut','upi','sm','sdt','pyn','upiid'].forEach(id=>$(id).oninput=calc);
 
 const link=()=>location.origin+location.pathname+'?c='+TK;
 const msg=(id,t,bad)=>{const e=$(id);if(e){e.textContent=t;e.className='owe'+(bad?' warn':'')}};
@@ -155,7 +154,7 @@ function renderDash(){const D=$('dash');if(!CID||!USER||!TK){D.style.display='no
  D.innerHTML=`<label>Payment tracker${CST=='closed'?' · CLOSED':''}</label><div class="tot">Players <b>${PL.length}</b> · Expected <b>₹${exp}</b><br>Collected <b>₹${col}</b> · Pending <b>₹${exp-col}</b><br>Paid <b>${np}</b> · Pending <b>${PL.length-np}</b></div><div class="owe" style="word-break:break-all">${esc(link())}</div><div class="row"><button id="cplink">Copy link</button><button class="g" id="cr">Copy pending reminder</button><button class="g" id="rf">Refresh</button><button class="g" id="cs">${CST=='closed'?'Reopen':'Close'}</button></div>`+
  PL.map(p=>{const pe=PAY.find(y=>y.player_id==p.uid&&y.status=='pending'),s=st(p);return `<div class="pl"><span>${esc(p.n)} · ₹${p.amt||0}</span><span>${s=='paid'?'<span class="chip">✅ Paid</span>':s=='submitted'?`<span class="chip">⏳ ${esc(pe.transaction_reference||'')}</span> <button data-v="${pe.id}">Verify</button> <button class="g" data-j="${pe.id}">Reject</button>`:'<span class="chip">Unpaid</span>'}</span></div>`}).join('');
  $('cplink').onclick=e=>cp(link(),e.target);$('rf').onclick=()=>loadPay(true);
- $('cr').onclick=e=>{const u=P.filter(p=>!p.ex&&st(p)=='unpaid');cp((u.length?`Pending payments - ${$('ttl').value||'Badminton'}\n${u.map(p=>`${p.n}: ₹${p.amt}`).join('\n')}\nPay here: ${link()}`:'All paid ✅'),e.target)};
+ $('cr').onclick=e=>{const u=P.filter(p=>!p.ex&&st(p)=='unpaid');cp((u.length?`Pending payments - ${gameTitle()}\n${u.map(p=>`${p.n}: ₹${p.amt}`).join('\n')}\nPay here: ${link()}`:'All paid ✅'),e.target)};
  $('cs').onclick=async()=>{const n=CST=='closed'?'open':'closed';const r=await SB.from('collections').update({status:n}).eq('id',CID);if(r.error)alert(r.error.message);else{CST=n;renderDash()}};
  D.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>review(b.dataset.v,true));D.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>review(b.dataset.j,false))}
 async function renderMine(){const M=$('mine');if(!USER){M.style.display='none';return}
@@ -166,14 +165,14 @@ async function renderMine(){const M=$('mine');if(!USER){M.style.display='none';r
 async function openCol(id){const {data:c,error}=await SB.from('collections').select('*').eq('id',id).single();if(error)return alert(error.message);
  const {data:pl}=await SB.from('players').select('*').eq('collection_id',id).order('sort');
  CID=c.id;TK=c.public_token;CST=c.status;const st=c.settings||{};C=st.C||C;pg=st.pg;pe=st.pe;Object.entries(st.f||{}).forEach(([k,v])=>{if($(k)&&v!=null)$(k).value=v});
- $('sdt').value=c.game_date||'';$('pyn').value=c.payee_name||'';$('ttl').value=c.title||'';$('upiid').value=c.upi_id||'';
+ $('sdt').value=c.game_date||'';$('pyn').value=c.payee_name||'';$('upiid').value=c.upi_id||'';
  P=(pl||[]).map(r=>{const m=r.meta||{};return {uid:r.id,n:r.name,amt:r.amount_due,s:m.s!=null?m.s:gs(),e:m.e!=null?m.e:ge(),c:m.c||0,d:false,pd:false}});
  rc();await loadPay(true);window.scrollTo(0,0)}
 async function publish(){
  if(!SB||!USER)return msg('pmsg','Sign in first.',1);if(!P.length)return msg('pmsg','Add players first.',1);
  calc();const upiid=$('upiid').value.trim();
  if(!/^[\w.\-]{2,}@[A-Za-z]{2,}$/.test(upiid))return msg('pmsg','Enter a valid UPI ID like name@okaxis',1);
- const date=$('sdt').value||new Date().toISOString().slice(0,10),title=$('ttl').value.trim()||'Badminton '+date;
+ const date=$('sdt').value||new Date().toISOString().slice(0,10),title=gameTitle();
  const row={owner_id:USER.id,title,game_date:date,start_time:$('gs').value||null,end_time:$('ge').value||null,upi_id:upiid,payee_name:$('pyn').value.trim()||null,settings:{C,pg,pe,f:{gs:$('gs').value,ge:$('ge').value,rate:$('rate').value,shut:$('shut').value,sm:$('sm').value}}};
  $('pub1').disabled=true;msg('pmsg','Publishing…');
  try{
@@ -214,23 +213,31 @@ async function pubInit(){
 const today=()=>new Date().toLocaleDateString('en-CA');
 const gameTitle=()=>{const v=$('sdt').value,d=v?new Date(v+'T00:00:00'):new Date();return 'Badminton '+d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})};
 const SHC=(()=>{try{return JSON.parse(localStorage.getItem('bsheet')||'{}')}catch(e){return {}}})();
-$('gsu').value=SHC.u||'';$('gss').value=SHC.s||'';$('gsd').value=SHC.d||today();$('gsa').checked=!!SHC.a;
-const shSave=()=>{try{localStorage.setItem('bsheet',JSON.stringify({u:$('gsu').value.trim(),s:$('gss').value,d:$('gsd').value,a:$('gsa').checked}))}catch(e){}};
-['gsu','gss','gsd','gsa'].forEach(id=>$(id).onchange=shSave);['gsu','gss'].forEach(id=>$(id).oninput=shSave);
+$('gsu').value=SHC.u||'';$('gss').value=SHC.s||'';if(!$('sdt').value)$('sdt').value=today();$('gsa').checked=SHC.a===undefined?true:!!SHC.a;
+const shSave=()=>{try{localStorage.setItem('bsheet',JSON.stringify({u:$('gsu').value.trim(),s:$('gss').value,a:$('gsa').checked}))}catch(e){}};
+['gsu','gss','sdt','gsa'].forEach(id=>$(id).onchange=shSave);['gsu','gss'].forEach(id=>$(id).oninput=shSave);
 let shT=null;
 function shAuto(){if($('gsa').checked)shSync(false)}
+const SHMSG={unauthorized:'wrong secret - retype it in the Secret box',date_not_found:'that date is not in the sheet',date_out_of_range:'that date is too far from today',bad_request:'the script is an old version - redeploy it as a New version',server_error:'the script hit an error - try again'};
+async function shCall(body){const u=$('gsu').value.trim();
+ if(!/^https:\/\/script\.google\.com\/macros\/s\/\S+\/exec$/.test(u))return {err:'Paste the full Apps Script web app URL (it ends in /exec).'};
+ if(!$('gss').value)return {err:'Type your secret once in the Secret box. It is saved on this phone.'};
+ try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:$('gss').value,...body})});return {j:await r.json()}}
+ catch(e){return {err:'Could not reach the script. Check the URL and that its access is set to Anyone.'}}}
 function shSync(manual){clearTimeout(shT);
  shT=setTimeout(async()=>{
-  const u=$('gsu').value.trim(),d=$('gsd').value;shSave();
-  if(!u||!d){if(manual)msg('gsm','Add the web app URL and the game date first.',1);return}
+  const d=$('sdt').value;shSave();
+  if(!d)return msg('gsm','Pick the game date first.',1);
   const total=P.reduce((x,p)=>x+(p.pd?(p.amt||0):0),0);msg('gsm','Updating sheet…');
-  try{
-   const r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:$('gss').value,date:d,total})});
-   const j=await r.json();
-   if(j.ok)msg('gsm','Sheet updated ✓ '+d+' → ₹'+total);
-   else msg('gsm','Sheet says: '+(j.error==='unauthorized'?'wrong secret':j.error==='date_not_found'?'that date is not in the sheet':j.error),1)
-  }catch(e){msg('gsm','Sent, but I could not read the reply. Check the sheet.',1)}
+  const {j,err}=await shCall({date:d,total});
+  if(err)return msg('gsm',err,1);
+  if(j.ok)msg('gsm','Sheet updated ✓ '+d+' → ₹'+total+(j.sheet?' ('+j.sheet+')':''));
+  else msg('gsm','Sheet says: '+(SHMSG[j.error]||j.error),1)
  },manual?0:700)}
 $('gsn').onclick=()=>shSync(true);
+$('gst').onclick=async()=>{msg('gsm','Testing…');const {j,err}=await shCall({action:'ping'});if(err)return msg('gsm',err,1);
+ if(j.ok&&j.version)msg('gsm','Connected ✓ (script version '+j.version+')');
+ else if(j.error==='bad_request')msg('gsm','Connected, but the script is an old version. Redeploy it as a New version.',1);
+ else msg('gsm',SHMSG[j.error]||String(j.error),1)};
 if(TOKEN)pubInit();else{renderAuth();renderDash();if(SB){SB.auth.onAuthStateChange((_e,ss)=>{USER=ss?ss.user:null;setTimeout(()=>{renderAuth();renderMine();if(CID)loadPay(true);else renderDash()},0)});setInterval(()=>{if(USER&&CID&&!document.hidden)loadPay()},20000)}}
 </script></body></html>
