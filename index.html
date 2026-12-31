@@ -56,6 +56,7 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 <div class="row"><button id="gsn">Sync now</button><button class="g" id="gst">Test connection</button></div><div class="owe" id="gsm"></div></div>
 <div id="dash" class="card" style="display:none"></div>
 <div id="mine" class="card" style="display:none"></div>
+<div id="pend" class="card" style="display:none"></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -146,7 +147,7 @@ async function setPaid(i,v){const p=P[i];if(!SB||!USER||!CID||!p.uid){p.pd=v;cal
  const ex=PAY.find(x=>x.player_id==p.uid&&(x.status=='pending'||x.status=='verified'));let r;const now=new Date().toISOString();
  if(v)r=ex?await SB.from('payments').update({status:'verified',verified_at:now}).eq('id',ex.id):await SB.from('payments').insert({player_id:p.uid,amount:p.amt,method:'upi',status:'verified',source:'organizer',verified_at:now});
  else if(ex)r=await SB.from('payments').update({status:'rejected'}).eq('id',ex.id);
- if(r&&r.error)alert(r.error.message);await loadPay(true);shAuto()}
+ if(r&&r.error)alert(r.error.message);await loadPay(true);shAuto();renderPend()}
 async function review(id,ok){const r=await SB.from('payments').update({status:ok?'verified':'rejected',verified_at:ok?new Date().toISOString():null}).eq('id',id);if(r.error)alert(r.error.message);await loadPay(true);shAuto()}
 function renderDash(){const D=$('dash');if(!CID||!USER||!TK){D.style.display='none';return}D.style.display='block';
  const st=p=>{const x=PAY.filter(y=>y.player_id==p.uid);return x.some(y=>y.status=='verified')?'paid':x.some(y=>y.status=='pending')?'submitted':'unpaid'};
@@ -187,7 +188,11 @@ async function publish(){
   if(nw.length){const n=await SB.from('players').insert(nw.map(p=>({...mk(p),payment_status:'pending'}))).select('id,name');if(n.error)throw n.error;nw.forEach(p=>{const m=n.data.find(x=>x.name==p.n);if(m)p.uid=m.id})}
   const keep=P.map(p=>p.uid),{data:ex}=await SB.from('players').select('id').eq('collection_id',CID),gone=(ex||[]).map(x=>x.id).filter(i=>!keep.includes(i));
   if(gone.length){const d=await SB.from('players').delete().in('id',gone);if(d.error)throw d.error}
-  save();msg('pmsg','Published ✓ Share: '+link());await loadPay(true);renderMine()
+  const want=P.filter(p=>p.pd&&!p.ex&&p.uid&&p.amt>0);   // ticked Paid before publishing: save that too
+  if(want.length){const {data:ex}=await SB.from('payments').select('id,player_id,status').in('player_id',want.map(p=>p.uid)).in('status',['pending','verified']);const now=new Date().toISOString();
+   for(const p of want){const e=(ex||[]).filter(x=>x.player_id==p.uid);if(e.some(x=>x.status=='verified'))continue;
+    const q=e.length?await SB.from('payments').update({status:'verified',verified_at:now}).eq('id',e[0].id):await SB.from('payments').insert({player_id:p.uid,amount:p.amt,method:'upi',status:'verified',source:'organizer',verified_at:now});if(q.error)throw q.error}}
+  save();msg('pmsg','Published ✓ Share: '+link());await loadPay(true);renderMine();renderPend()
  }catch(e){msg('pmsg',e.message||'Failed',1)}finally{$('pub1').disabled=false}}
 $('pub1').onclick=publish;
 async function pubInit(){
@@ -239,5 +244,39 @@ $('gst').onclick=async()=>{msg('gsm','Testing…');const {j,err}=await shCall({a
  if(j.ok&&j.version)msg('gsm','Connected ✓ (script version '+j.version+')');
  else if(j.error==='bad_request')msg('gsm','Connected, but the script is an old version. Redeploy it as a New version.',1);
  else msg('gsm',SHMSG[j.error]||String(j.error),1)};
-if(TOKEN)pubInit();else{renderAuth();renderDash();if(SB){SB.auth.onAuthStateChange((_e,ss)=>{USER=ss?ss.user:null;setTimeout(()=>{renderAuth();renderMine();if(CID)loadPay(true);else renderDash()},0)});setInterval(()=>{if(USER&&CID&&!document.hidden)loadPay()},20000)}}
+let PENDX={},PEND={};
+const dlab=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'No date';
+const payTo=()=>$('upi').value?'\nPay to: '+$('upi').value:'';
+async function renderPend(){const M=$('pend');if(!SB||!USER){M.style.display='none';return}
+ const {data,error}=await SB.from('players').select('id,name,amount_due,collection_id,collections!inner(game_date,title)').eq('payment_status','pending').gt('amount_due',0);
+ M.style.display='block';
+ if(error){M.innerHTML='<label>Pending payments</label><div class="owe warn">'+esc(error.message)+'</div>';return}
+ const by={};(data||[]).forEach(r=>{const k=nk(r.name);(by[k]=by[k]||{k,name:r.name,rows:[]}).rows.push(r)});
+ PEND=by;const ppl=Object.values(by);
+ ppl.forEach(p=>{p.rows.sort((a,b)=>String(a.collections.game_date).localeCompare(String(b.collections.game_date)));p.total=p.rows.reduce((x,r)=>x+r.amount_due,0)});
+ ppl.sort((a,b)=>b.total-a.total);
+ const grand=ppl.reduce((x,p)=>x+p.total,0);
+ M.innerHTML=`<label>Pending payments across all saved games</label><div class="tot">${ppl.length} people · Total pending <b>₹${grand}</b></div><div class="row"><button class="g" id="pr">Refresh</button><button class="g" id="pca">Copy all</button></div><div class="owe" id="pdm"></div>`+
+ (ppl.map(p=>`<details data-k="${esc(p.k)}" ${PENDX[p.k]?'open':''}><summary class="pl" style="cursor:pointer"><span>${esc(p.name)} <span class="owe">(${p.rows.length} day${p.rows.length>1?'s':''})</span></span><b>₹${p.total}</b></summary>`+
+  p.rows.map(r=>`<div class="pl" style="padding-left:12px"><span>${esc(dlab(r.collections.game_date))}<br><span class="owe">${esc(r.collections.title||'')}</span></span><span>₹${r.amount_due} <button data-mp="${r.id}">Mark paid</button></span></div>`).join('')+
+  `<div class="row" style="padding-left:12px"><button class="g" data-cp="${esc(p.k)}">Copy reminder</button><button class="g" data-ma="${esc(p.k)}">Mark all paid</button></div></details>`).join('')||'<div class="owe" style="margin-top:8px">Nobody owes anything 🎉</div>');
+ $('pr').onclick=()=>renderPend();
+ $('pca').onclick=e=>cp('Pending payments\n'+ppl.map(p=>`${p.name}: ₹${p.total} (${p.rows.map(r=>dlab(r.collections.game_date)+' ₹'+r.amount_due).join(', ')})`).join('\n')+payTo(),e.target);
+ M.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{PENDX[d.dataset.k]=d.open});
+ M.querySelectorAll('[data-cp]').forEach(b=>b.onclick=e=>{const p=by[b.dataset.cp];cp(`${p.name} - pending ₹${p.total}\n`+p.rows.map(r=>`${dlab(r.collections.game_date)}: ₹${r.amount_due}`).join('\n')+payTo(),e.target)});
+ M.querySelectorAll('[data-mp]').forEach(b=>b.onclick=()=>pendPay(ppl.flatMap(p=>p.rows).filter(r=>r.id==b.dataset.mp)));
+ M.querySelectorAll('[data-ma]').forEach(b=>b.onclick=()=>{const p=by[b.dataset.ma];if(confirm('Mark all '+p.rows.length+' day(s) paid for '+p.name+' (₹'+p.total+')?'))pendPay(p.rows)})}
+async function pendPay(rows){msg('pdm','Saving…');const dates={};
+ try{for(const r of rows){const now=new Date().toISOString();
+   const {data:ex}=await SB.from('payments').select('id').eq('player_id',r.id).in('status',['pending','verified']);
+   const q=ex&&ex.length?await SB.from('payments').update({status:'verified',verified_at:now}).eq('id',ex[0].id):await SB.from('payments').insert({player_id:r.id,amount:r.amount_due,method:'upi',status:'verified',source:'organizer',verified_at:now});
+   if(q.error)throw q.error;
+   const {data:pl}=await SB.from('players').select('amount_due,payment_status').eq('collection_id',r.collection_id);
+   dates[r.collections.game_date]=(pl||[]).reduce((x,p)=>x+(p.payment_status=='paid'?p.amount_due:0),0)}
+  let note='Marked paid ✓';
+  for(const [d,total] of Object.entries(dates)){if(!d||d==='null')continue;const {j,err}=await shCall({date:d,total});
+   if(err)note+=' (sheet not updated: '+err+')';else if(!j.ok)note+=' (sheet: '+(SHMSG[j.error]||j.error)+')';else note+=' · sheet '+d+' → ₹'+total}
+  await renderPend();msg('pdm',note);if(CID)await loadPay(true)
+ }catch(e){msg('pdm',e.message||'Failed',1)}}
+if(TOKEN)pubInit();else{renderAuth();renderDash();if(SB){SB.auth.onAuthStateChange((_e,ss)=>{USER=ss?ss.user:null;setTimeout(()=>{renderAuth();renderMine();renderPend();if(CID)loadPay(true);else renderDash()},0)});setInterval(()=>{if(USER&&CID&&!document.hidden)loadPay()},20000)}}
 </script></body></html>
